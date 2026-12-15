@@ -1,16 +1,13 @@
 package powie.powhax.modules;
 
-import meteordevelopment.meteorclient.events.render.Render3DEvent;
 import meteordevelopment.meteorclient.events.world.TickEvent;
 import meteordevelopment.meteorclient.mixininterface.IVec3;
 import meteordevelopment.meteorclient.settings.*;
 import meteordevelopment.meteorclient.systems.friends.Friends;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.Utils;
-import meteordevelopment.meteorclient.utils.entity.EntityUtils;
-import meteordevelopment.meteorclient.utils.entity.SortPriority;
-import meteordevelopment.meteorclient.utils.entity.Target;
-import meteordevelopment.meteorclient.utils.entity.TargetUtils;
+import meteordevelopment.meteorclient.utils.entity.*;
+import meteordevelopment.meteorclient.utils.entity.fakeplayer.FakePlayerEntity;
 import meteordevelopment.meteorclient.utils.player.ChatUtils;
 import meteordevelopment.meteorclient.utils.player.PlayerUtils;
 import meteordevelopment.meteorclient.utils.player.Rotations;
@@ -18,9 +15,14 @@ import meteordevelopment.meteorclient.utils.world.TickRate;
 import meteordevelopment.orbit.EventHandler;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.*;
-import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.frog.Frog;
+import net.minecraft.world.entity.animal.parrot.Parrot;
 import net.minecraft.world.entity.animal.wolf.Wolf;
 import net.minecraft.world.entity.monster.Enderman;
+import net.minecraft.world.entity.monster.Zoglin;
+import net.minecraft.world.entity.monster.hoglin.Hoglin;
+import net.minecraft.world.entity.monster.piglin.Piglin;
+import net.minecraft.world.entity.monster.zombie.Zombie;
 import net.minecraft.world.entity.monster.zombie.ZombifiedPiglin;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.ClipContext;
@@ -49,7 +51,7 @@ public class SmiteAura extends Module {
         .build()
     );
 
-    private final Setting<SmiteAura.Command> command = sgGeneral.add(new EnumSetting.Builder<SmiteAura.Command>()
+    private final Setting<Command> command = sgGeneral.add(new EnumSetting.Builder<SmiteAura.Command>()
         .name("command")
         .description("what command to use for smiting")
         .defaultValue(Command.thor)
@@ -131,10 +133,17 @@ public class SmiteAura extends Module {
         .build()
     );
 
-    private final Setting<EntityAge> mobAgeFilter = sgTargeting.add(new EnumSetting.Builder<EntityAge>()
-        .name("mob-age-filter")
-        .description("Determines the age of the mobs to target (baby, adult, or both).")
-        .defaultValue(EntityAge.Adult)
+    private final Setting<EntityAgeTest> passiveMobAgeFilter = sgTargeting.add(new EnumSetting.Builder<EntityAgeTest>()
+        .name("passive-mob-age-filter")
+        .description("Determines the age of passive mobs to target (animals, villagers).")
+        .defaultValue(EntityAgeTest.Adult)
+        .build()
+    );
+
+    private final Setting<EntityAgeTest> hostileMobAgeFilter = sgTargeting.add(new EnumSetting.Builder<EntityAgeTest>()
+        .name("hostile-mob-age-filter")
+        .description("Determines the age of hostile mobs to target (zombies, piglins, hoglins, zoglins).")
+        .defaultValue(EntityAgeTest.Both)
         .build()
     );
 
@@ -173,32 +182,46 @@ public class SmiteAura extends Module {
     @Override
     public void onDeactivate() {
         targets.clear();
-        attacking = false;
+        stopAttacking();
     }
 
     @EventHandler
     private void onTick(TickEvent.Pre event) {
-        if (timer <= delay.get()) {
-            timer++;
+        if (!mc.player.isAlive() || PlayerUtils.getGameMode() == GameType.SPECTATOR) {
+            stopAttacking();
             return;
         }
-        if (!mc.player.isAlive() || PlayerUtils.getGameMode() == GameType.SPECTATOR) return;
-        if (pauseOnUse.get() && mc.player.isUsingItem()) return;
-        if (pauseOnBreakingBlock.get() && mc.gameMode.isDestroying()) return;
-        if (pauseOnMove.get() && Utils.getPlayerSpeed().horizontalDistance() >= pauseOnMoveSpeedThreshold.get()) return;
-        if (TickRate.INSTANCE.getTimeSinceLastTick() >= 1f && pauseOnLag.get()) return;
+        if (pauseOnUse.get() && mc.player.isUsingItem()) {
+            stopAttacking();
+            return;
+        }
+        if (pauseOnBreakingBlock.get() && mc.gameMode.isDestroying()) {
+            stopAttacking();
+            return;
+        }
+        if (pauseOnMove.get() && Utils.getPlayerSpeed().horizontalDistance() >= pauseOnMoveSpeedThreshold.get()) {
+            stopAttacking();
+            return;
+        }
+        if (TickRate.INSTANCE.getTimeSinceLastTick() >= 1f && pauseOnLag.get()) {
+            stopAttacking();
+            return;
+        }
 
         targets.clear();
         TargetUtils.getList(targets, this::entityCheck, priority.get(), 1);
 
         if (targets.isEmpty()) {
-            attacking = false;
-            target = null;
+            stopAttacking();
             return;
         }
 
-        Entity primary = targets.getFirst();
-        target = primary;
+        target = targets.getFirst();
+
+        if (timer <= delay.get()) {
+            timer++;
+            return;
+        }
 
         attacking = true;
         targets.forEach(this::attack);
@@ -206,24 +229,27 @@ public class SmiteAura extends Module {
         timer = 0;
     }
 
-    @EventHandler
-    private void onRender(Render3DEvent event) {
-        if (target == null) return;
-        if (pauseOnMove.get() && Utils.getPlayerSpeed().horizontalDistance() >= pauseOnMoveSpeedThreshold.get()) return;
-        Rotations.rotate(Rotations.getYaw(target), Rotations.getPitch(target, Target.Feet));
+    private void stopAttacking() {
+        attacking = false;
+        target = null;
     }
 
     private void attack(Entity target) {
-        if (command.get() != Command.custom) {
-            ChatUtils.sendPlayerMsg("/" + command.get());
-        } else {
-            ChatUtils.sendPlayerMsg(customCommand.get());
-        }
+        Rotations.rotate(Rotations.getYaw(target), Rotations.getPitch(target, Target.Feet), () -> {
+            if (command.get() != Command.custom) {
+                ChatUtils.sendPlayerMsg("/" + command.get());
+            } else {
+                ChatUtils.sendPlayerMsg(customCommand.get());
+            }
+        });
     }
 
     private boolean entityCheck(Entity entity) {
         if (entity.equals(mc.player) || entity.equals(mc.getCameraEntity())) return false;
-        if ((entity instanceof LivingEntity livingEntity && livingEntity.isDeadOrDying()) || !entity.isAlive() || !entity.onGround())
+        if ((entity instanceof LivingEntity livingEntity && livingEntity.isDeadOrDying())
+            || !entity.isAlive()
+            || (!entity.onGround() && !(entity instanceof FakePlayerEntity)))
+            // fake player doesn't have physics so onGround is always false
             return false;
 
         AABB hitbox = entity.getBoundingBox();
@@ -245,19 +271,21 @@ public class SmiteAura extends Module {
         }
         if (ignorePassive.get()) {
             if (entity instanceof Enderman enderman && !enderman.isCreepy()) return false;
-            if (entity instanceof ZombifiedPiglin piglin && !piglin.isAggressive()) return false;
-            if (entity instanceof Wolf wolf && !wolf.isAggressive()) return false;
+            if ((entity instanceof Piglin || entity instanceof ZombifiedPiglin || entity instanceof Wolf) && !((Mob) entity).isAggressive())
+                return false;
         }
         if (entity instanceof Player player) {
             if (player.isCreative()) return false;
             if (!Friends.get().shouldAttack(player)) return false;
         }
-        if (entity instanceof Animal animal) {
-            return switch (mobAgeFilter.get()) {
-                case Baby -> animal.isBaby();
-                case Adult -> !animal.isBaby();
-                case Both -> true;
-            };
+        if (entity instanceof LivingEntity livingEntity) {
+            if (entity instanceof Zombie || entity instanceof Piglin
+                || entity instanceof Hoglin || entity instanceof Zoglin) {
+                return hostileMobAgeFilter.get().test(livingEntity);
+            }
+            if (entity instanceof AgeableMob && (!(entity instanceof Frog || entity instanceof Parrot))) {
+                return passiveMobAgeFilter.get().test(livingEntity);
+            }
         }
         return true;
     }
@@ -278,12 +306,6 @@ public class SmiteAura extends Module {
     public String getInfoString() {
         if (!targets.isEmpty()) return EntityUtils.getName(getTarget());
         return null;
-    }
-
-    private enum EntityAge {
-        Baby,
-        Adult,
-        Both
     }
 
     private enum Command {
