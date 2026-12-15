@@ -10,8 +10,7 @@ import net.minecraft.network.protocol.game.ClientboundEntityEventPacket;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityEvent;
 import net.minecraft.world.entity.player.Player;
-import powie.powhax.events.AutoPearlStasisUpdateInfoTableEvent;
-import powie.powhax.modules.autoPearlStasis.AutoPearlStasis.NetworkMessage;
+import powie.powhax.modules.autoPearlStasis.Messaging.NetworkMessage;
 
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -21,18 +20,19 @@ import static meteordevelopment.meteorclient.MeteorClient.mc;
 import static powie.powhax.Powhax.GSON;
 import static powie.powhax.Powhax.LOG;
 
-public class Main {
-    private final AutoPearlStasis m;
-
-    protected int pops;
-    protected final HostSocket socket;
+public class Main extends PearlStasisPeer {
+    int pops;
     private boolean hasPearlLoaded;
-    private long lastRequestTime;
 
     public Main(AutoPearlStasis module) {
-        m = module;
-        socket = new HostSocket(m.serverPort.get(), module);
+        super(module);
+        socket.start();
         testConnection();
+    }
+
+    @Override
+    protected PeerSocket createSocket() {
+        return new HostSocket(m.serverPort.get());
     }
 
     @EventHandler
@@ -82,13 +82,9 @@ public class Main {
     }
 
     protected void requestPull(String reason) {
-        if (mc.player.isDeadOrDying()) return;
+        if (mc.player.isDeadOrDying() || isOnCooldown()) return;
 
-        long currentTime = System.currentTimeMillis();
-        if (currentTime - lastRequestTime < m.requestCooldown.get()) return;
-        lastRequestTime = currentTime;
-
-        if (socket.connection == null || !socket.connection.isOpen()) {
+        if (!hasConnection()) {
             m.error("Puller not found");
             return;
         }
@@ -97,82 +93,69 @@ public class Main {
             return;
         }
         m.info("Pearl pulled: " + reason);
-        socket.send(GSON.toJson(new AutoPearlStasis.PullRequest(reason)));
+        socket.send(GSON.toJson(new Messaging.PullRequest(reason)));
     }
 
     /**
-     * Puller will send back {@link AutoPearlStasis.PullerStatus}
+     * Puller will send back {@link Messaging.PullerStatus}
      */
+    @Override
     protected void testConnection() {
         if (socket.connection == null) return;
-        socket.send(GSON.toJson(new AutoPearlStasis.SetUsername(mc.player.getName().getString())));
+        socket.send(GSON.toJson(new Messaging.SetUsername(mc.player.getName().getString())));
     }
 
-    protected class HostSocket extends BaseSocket {
-        private final int port;
+    protected class HostSocket extends PeerSocket {
         private ServerSocket serverSocket;
 
-        private HostSocket(int port, AutoPearlStasis module) {
-            this.port = port;
-            super(module);
-
-            Thread acceptThread = new Thread(this::acceptLoop, "pearl-stasis-host-accept");
-            acceptThread.setDaemon(true);
-            acceptThread.start();
+        private HostSocket(int port) {
+            super(port);
         }
 
-        private void acceptLoop() {
-            try {
-                serverSocket = new ServerSocket(port);
+        @Override
+        protected void connect() throws IOException {
+            if (serverSocket == null) serverSocket = new ServerSocket(port);
+            m.info("Waiting for Puller...");
 
-                while (running) {
-                    m.info("Waiting for Puller...");
+            connection = new LineSocket(serverSocket.accept());
+            m.info("Puller connected: " + connection.getRemoteAddress());
+        }
 
-                    connection = new LineSocket(serverSocket.accept());
-                    m.info("Puller connected: " + connection.getRemoteAddress());
-                    connection.listen(this::onMessage, this::onDisconnect);
+        @Override
+        protected long reconnectDelayMs() {
+            return 0;
+        }
 
-                    send(GSON.toJson(new AutoPearlStasis.SetUsername(mc.player.getName().getString())));
+        @Override
+        protected void onConnected() {
+            send(GSON.toJson(new Messaging.SetUsername(mc.player.getName().getString())));
+        }
 
-                    while (running && connection.isOpen()) {
-                        try {
-                            Thread.sleep(200);
-                        } catch (InterruptedException e) {
-                            Thread.currentThread().interrupt();
-                        }
-                    }
-                }
-            } catch (IOException e) {
-                if (running) {
-                    m.error("Deactivating: " + e.getMessage());
-                    m.disable();
-                }
+        @Override
+        protected void onIOException(IOException e) {
+            if (running) {
+                m.error("Deactivating: " + e.getMessage());
+                m.disable();
             }
         }
 
         @Override
         protected void handleMessage(NetworkMessage msg) {
             switch (msg) {
-                case AutoPearlStasis.PullerStatus ps -> {
+                case Messaging.PullerStatus ps -> {
                     if (!ps.server().equalsIgnoreCase(Utils.getWorldName())) {
                         m.error("Puller is connected but they're not on the same server");
                     }
-                    EVENT_BUS.post(new AutoPearlStasisUpdateInfoTableEvent(
+                    EVENT_BUS.post(UpdateInfoTableEvent.connection(
                         ps.pullerUsername(),
-                        socket.connection.getRemoteAddress())); // temporarily
+                        connection.getRemoteAddress()));
                 }
-                case AutoPearlStasis.PearlStatus ps -> {
+                case Messaging.PearlStatus ps -> {
                     hasPearlLoaded = ps.loaded();
                     m.info(ps.loaded() ? "pearl loaded." : "pearl destroyed.");
-                    EVENT_BUS.post(new AutoPearlStasisUpdateInfoTableEvent(ps.loaded()));
+                    EVENT_BUS.post(UpdateInfoTableEvent.pearlLoaded(ps.loaded()));
                 }
-                case AutoPearlStasis.SendInfo si -> {
-                    switch (si.infoType()) {
-                        case info -> m.info(si.message());
-                        case error -> m.error(si.message());
-                        default -> throw new IllegalArgumentException("Invalid info type: " + si.infoType());
-                    }
-                }
+                case Messaging.SendInfo si -> logInfo(si.infoType(), si.message());
                 default -> LOG.error("Ignoring unexpected message from Puller: {}", msg);
             }
         }
@@ -187,5 +170,4 @@ public class Main {
             }
         }
     }
-
 }

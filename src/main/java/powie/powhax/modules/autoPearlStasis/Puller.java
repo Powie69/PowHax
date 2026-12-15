@@ -14,7 +14,7 @@ import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnder
 import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import powie.powhax.events.AutoPearlStasisUpdateInfoTableEvent;
+import powie.powhax.modules.autoPearlStasis.Messaging.NetworkMessage;
 
 import java.io.IOException;
 import java.net.Socket;
@@ -28,17 +28,19 @@ import static powie.powhax.Powhax.GSON;
 import static powie.powhax.Powhax.LOG;
 import static powie.powhax.modules.autoPearlStasis.AutoPearlStasis.*;
 
-public class Puller {
-    private final AutoPearlStasis m;
-    protected final WorkerSocket socket;
-    protected final Set<UUID> hasPearlLoaded = new HashSet<>();
+public class Puller extends PearlStasisPeer {
+    private final Set<UUID> hasPearlLoaded = new HashSet<>();
 
-    protected String mainAccountName;
-    private long lastPullTime;
+    private String mainAccountName;
 
     protected Puller(AutoPearlStasis module) {
-        m = module;
-        socket = new WorkerSocket(m.serverPort.get(), module);
+        super(module);
+        socket.start();
+    }
+
+    @Override
+    protected PeerSocket createSocket() {
+        return new WorkerSocket(m.serverPort.get());
     }
 
     @EventHandler
@@ -52,18 +54,15 @@ public class Puller {
 
         if (!hasPearlLoaded.remove(pearl.getUUID())) return;
         if (hasPearlLoaded.isEmpty()) {
-            socket.send(GSON.toJson(new PearlStatus(false)));
-            EVENT_BUS.post(new AutoPearlStasisUpdateInfoTableEvent(false));
+            socket.send(GSON.toJson(new Messaging.PearlStatus(false)));
+            EVENT_BUS.post(UpdateInfoTableEvent.pearlLoaded(false));
         }
-        lastPullTime = 0;
+        resetCooldown();
     }
 
     protected void pullPearl() {
-        if (hasPearlLoaded.isEmpty()) return;
+        if (hasPearlLoaded.isEmpty() || isOnCooldown()) return;
 
-        long currentTime = System.currentTimeMillis();
-        if (currentTime - lastPullTime < m.requestCooldown.get()) return;
-        lastPullTime = currentTime;
         if (!(mc.level.getBlockState(m.trapdoorPos.get()).getBlock() instanceof TrapDoorBlock)) {
             printAndSendInfo("selected position is not a trapdoor", InfoType.error);
             return;
@@ -121,95 +120,73 @@ public class Puller {
             hasPearlLoaded.add(pearl.getUUID());
             m.info("pearl loaded");
             if (!hasPearlLoaded.isEmpty()) {
-                socket.send(GSON.toJson(new PearlStatus(true)));
-                EVENT_BUS.post(new AutoPearlStasisUpdateInfoTableEvent(true));
+                socket.send(GSON.toJson(new Messaging.PearlStatus(true)));
+                EVENT_BUS.post(UpdateInfoTableEvent.pearlLoaded(true));
             }
         }
     }
 
+    @Override
     protected void testConnection() {
         if (socket.connection == null) return;
         m.info(socket.connection.getRemoteAddress());
     }
 
     protected void sendPullerStatus() {
-        socket.send(GSON.toJson(new PullerStatus(
+        socket.send(GSON.toJson(new Messaging.PullerStatus(
             mc.player.getName().getString(),
             Utils.getWorldName()
         )));
-        EVENT_BUS.post(new AutoPearlStasisUpdateInfoTableEvent()); // goofy way to invoke AutoPearlStasis#fillInfoTable
+        EVENT_BUS.post(UpdateInfoTableEvent.refresh());
     }
 
     private void printAndSendInfo(String message, InfoType infoType) {
-        switch (infoType) {
-            case info -> m.info(message);
-            case error -> m.error(message);
-            default -> throw new IllegalArgumentException("Invalid info type: " + infoType);
-        }
-        socket.send(GSON.toJson(new SendInfo(infoType, message)));
+        logInfo(infoType, message);
+        socket.send(GSON.toJson(new Messaging.SendInfo(infoType, message)));
     }
 
-    protected class WorkerSocket extends BaseSocket {
+    protected class WorkerSocket extends PeerSocket {
         private static final int RECONNECT_DELAY_MS = 3000;
 
-        private final int port;
-
-        private WorkerSocket(int port, AutoPearlStasis module) {
-            super(module);
-            this.port = port;
-
-            Thread connectThread = new Thread(this::connectLoop, "pearl-stasis-worker-connect");
-            connectThread.setDaemon(true);
-            connectThread.start();
+        private WorkerSocket(int port) {
+            super(port);
         }
 
-        private void connectLoop() {
-            while (running) {
-                try {
-                    connection = new LineSocket(new Socket("localhost", port));
-                    m.info("Connected to main.");
-                    connection.listen(this::onMessage, this::onDisconnect);
+        @Override
+        protected void connect() throws IOException {
+            connection = new LineSocket(new Socket("localhost", port));
+            m.info("Connected to main.");
+        }
 
-                    while (running && connection.isOpen()) {
-                        sleep(200);
-                    }
-                } catch (IOException e) {
-                    if (running) m.info("Connection failed: " + e.getMessage());
-                }
+        @Override
+        protected long reconnectDelayMs() {
+            return RECONNECT_DELAY_MS;
+        }
 
-                if (!running) return;
-
-                m.info("Attempting to reconnect in " + (RECONNECT_DELAY_MS / 1000) + " seconds...");
-                sleep(RECONNECT_DELAY_MS);
-            }
+        @Override
+        protected void onIOException(IOException e) {
+            if (!running) return;
+            m.info("Connection failed: " + e.getMessage());
+            m.info("Attempting to reconnect in " + (RECONNECT_DELAY_MS / 1000) + " seconds...");
         }
 
         @Override
         protected void handleMessage(NetworkMessage msg) {
             switch (msg) {
-                case PullRequest pr -> {
+                case Messaging.PullRequest pr -> {
                     m.info("Pull request: " + pr.reason());
                     mc.execute(Puller.this::pullPearl);
                 }
-                case SetUsername su -> {
+                case Messaging.SetUsername su -> {
                     mainAccountName = su.username();
                     sendPullerStatus();
                     checkForAlreadyExistingPearls();
-                    EVENT_BUS.post(new AutoPearlStasisUpdateInfoTableEvent(
+                    EVENT_BUS.post(UpdateInfoTableEvent.connection(
                         su.username(),
                         connection.getRemoteAddress()));
                     m.info("Set main account to: " + mainAccountName);
                 }
                 default -> LOG.error("Ignoring unexpected message from host: {}", msg);
-            }
-        }
-
-        private void sleep(long ms) {
-            try {
-                Thread.sleep(ms);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                running = false;
             }
         }
     }

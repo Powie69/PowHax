@@ -32,3 +32,7 @@ bin/
 
 run/
 remappedSrc/
+
+# local agent notes
+
+AGENTS.local.md
