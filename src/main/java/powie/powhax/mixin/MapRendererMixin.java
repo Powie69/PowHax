@@ -21,8 +21,7 @@ public abstract class MapRendererMixin {
     private void onExtractRenderState(MapId mapId, MapItemSavedData mapData, MapRenderState mapRenderState, CallbackInfo ci) {
         MapBlock module = Modules.get().get(MapBlock.class);
         if (module == null || !module.isActive()) return;
-        if (!module.maps.contains(mapId.id())) return;
-        if (!module.replace.get()) mapRenderState.texture = Identifier.fromNamespaceAndPath("powhax", "transparent.png");
-        else mapRenderState.texture = Identifier.fromNamespaceAndPath("powhax", "icon.png");
+        if (!module.isInMapList(mapId.id())) return;
+        mapRenderState.texture = module.getTexture();
     }
 }

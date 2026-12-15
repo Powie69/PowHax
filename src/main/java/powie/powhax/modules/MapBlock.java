@@ -15,6 +15,7 @@ import meteordevelopment.meteorclient.settings.Setting;
 import meteordevelopment.meteorclient.settings.SettingGroup;
 import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.Utils;
+import net.minecraft.resources.Identifier;
 import powie.powhax.Powhax;
 import powie.powhax.utils.Config;
 
@@ -29,6 +30,9 @@ public class MapBlock extends Module {
         .description("Replaces the map with powhax logo")
         .defaultValue(true)
         .build());
+
+    private final Identifier POWHAX_TEXTURE = Identifier.fromNamespaceAndPath("powhax", "icon.png");
+    private final Identifier TRANSPARENT_TEXTURE = Identifier.fromNamespaceAndPath("powhax", "transparent.png");
 
     public final Set<Integer> maps = new HashSet<>();
     private GuiTheme theme;
@@ -114,5 +118,14 @@ public class MapBlock extends Module {
         Config.saveMapFile(Utils.getFileWorldName(), maps);
         maps.clear();
         if (mc.gui.screen() instanceof ModuleScreen s && s.getTitle().getString().equals(title)) fillTable(theme, table);
+    }
+
+    // helpers
+    public boolean isInMapList(int id) {
+        return maps.contains(id);
+    }
+
+    public Identifier getTexture() {
+        return replace.get() ? POWHAX_TEXTURE : TRANSPARENT_TEXTURE;
     }
 }
