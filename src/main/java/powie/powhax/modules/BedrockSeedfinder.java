@@ -51,7 +51,7 @@ public class BedrockSeedfinder extends Module {
     );
 
     private final Setting<WriteMode> writeMode = sgGeneral.add(new EnumSetting.Builder<WriteMode>()
-        .name("Write mode")
+        .name("write-mode")
         .description("""
             - overwrite: Overwrites ALL of the contents of the file.
             - append: Append to the file

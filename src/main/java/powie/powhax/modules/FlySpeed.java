@@ -10,7 +10,7 @@ public class FlySpeed extends Module {
     private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
 
     private final Setting<Double> speed = sgGeneral.add(new DoubleSetting.Builder()
-        .name("Speed")
+        .name("speed")
         .description("how fast u wanna go?")
         .defaultValue(0.250)
         .sliderMax(3)
@@ -23,7 +23,7 @@ public class FlySpeed extends Module {
     );
 
     public FlySpeed() {
-        super(Powhax.CATEGORY, "Fly-Speed", "Sets the flight speed for abilities");
+        super(Powhax.CATEGORY, "fly-speed", "Sets the flight speed for abilities");
     }
 
     @Override

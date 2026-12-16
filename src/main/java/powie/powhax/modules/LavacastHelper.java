@@ -44,14 +44,14 @@ public class LavacastHelper extends Module {
     );
 
     private final Setting<Keybind> calcKeybind = sgGeneral.add(new KeybindSetting.Builder()
-        .name("Calculate keybind")
+        .name("calculate-keybind")
         .description("keybind to calculate the lavacast corners")
         .action(this::calc)
         .build()
     );
 
     private final Setting<Keybind> quickSelectKeybind = sgGeneral.add(new KeybindSetting.Builder()
-        .name("Quick Select keybind")
+        .name("quick-select-keybind")
         .description("keybind to calculate the lavacast corners")
         .action(this::startQuickSelecting)
         .build()

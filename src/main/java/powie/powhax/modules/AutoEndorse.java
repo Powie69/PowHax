@@ -76,7 +76,7 @@ public class AutoEndorse extends Module {
     );
 
     public AutoEndorse() {
-        super(Powhax.CATEGORY, "Auto-Endorse", "Places a sign with specified text. The last line will contain the name of the player nearest to you");
+        super(Powhax.CATEGORY, "auto-endorse", "Places a sign with specified text. The last line will contain the name of the player nearest to you");
     }
 
     @Override

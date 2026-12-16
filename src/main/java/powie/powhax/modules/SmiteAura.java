@@ -41,7 +41,7 @@ public class SmiteAura extends Module {
     private final SettingGroup sgTargeting = settings.createGroup("Targeting");
 
     private final Setting<Integer> delay = sgGeneral.add(new IntSetting.Builder()
-        .name("Delay")
+        .name("delay")
         .description("the delay before smiting in minecraft ticks")
         .defaultValue(15)
         .min(0)

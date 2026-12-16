@@ -20,21 +20,21 @@ public class DeathCommands extends Module {
     private final SettingGroup sgGeneral = this.settings.getDefaultGroup();
 
     private final Setting<Boolean> SupportStarscript = sgGeneral.add(new BoolSetting.Builder()
-        .name("Support Starscript")
+        .name("support-starscript")
         .description("Makes Starscript work with death commands")
         .defaultValue(false)
         .build()
     );
 
     private final Setting<Boolean> toggleAfterDeath = sgGeneral.add(new BoolSetting.Builder()
-        .name("Toggle After Death")
+        .name("toggle-after-death")
         .description("Turns off the module after its activated.")
         .defaultValue(false)
         .build()
     );
 
     private final Setting<Integer> StartDelay = sgGeneral.add(new IntSetting.Builder()
-        .name("Start Delay")
+        .name("start-delay")
         .description("Tick delay before running commands")
         .defaultValue(5)
         .min(0)
@@ -43,7 +43,7 @@ public class DeathCommands extends Module {
     );
 
     private final Setting<Integer> IntervalDelay = sgGeneral.add(new IntSetting.Builder()
-        .name("Interval Delay")
+        .name("interval-delay")
         .description("Tick delay for each command")
         .defaultValue(5)
         .min(0)

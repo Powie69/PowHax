@@ -17,7 +17,7 @@ public class HandDerp extends Module {
 
     // TODO: when turned on, switch to the original hand.
     private final Setting<Boolean> silent = sgGeneral.add(new BoolSetting.Builder()
-        .name("Silent")
+        .name("silent")
         .description("Hides hand switching animations on the client side")
         .defaultValue(true)
         .build()
@@ -31,7 +31,7 @@ public class HandDerp extends Module {
     );
 
     private final Setting<Integer> delay = sgGeneral.add(new IntSetting.Builder()
-        .name("Delay")
+        .name("delay")
         .description("Delay of switching hands in ticks")
         .defaultValue(100) // 5 seconds
         .min(1)
