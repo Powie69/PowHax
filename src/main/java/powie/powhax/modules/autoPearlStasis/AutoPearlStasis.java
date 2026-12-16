@@ -12,6 +12,7 @@ import meteordevelopment.meteorclient.systems.modules.Module;
 import meteordevelopment.meteorclient.utils.Utils;
 import meteordevelopment.meteorclient.utils.misc.Keybind;
 import meteordevelopment.orbit.EventHandler;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EntityType;
 import powie.powhax.Powhax;
@@ -62,6 +63,21 @@ public class AutoPearlStasis extends Module {
         .description("The keybind to manually trigger pearl stasis")
         .visible(() -> role.get() == Role.Main)
         .action(this::handleTriggerBind)
+        .build()
+    );
+
+    private final Setting<Boolean> triggerBindWhenInScreen = sgTriggers.add(new BoolSetting.Builder()
+        .name("trigger-bind-in-screens")
+        .description("Whether to trigger the keybind in screens (e.g inventory, crafting, chat, etc)")
+        .defaultValue(true)
+        .build()
+    );
+
+    private final Setting<Boolean> triggerBindWhenTyping = sgTriggers.add(new BoolSetting.Builder()
+        .name("trigger-bind-when-tpying")
+        .description("Whether to trigger the keybind when your using an input box")
+        .defaultValue(false)
+        .visible(triggerBindWhenInScreen::get)
         .build()
     );
 
@@ -244,7 +260,13 @@ public class AutoPearlStasis extends Module {
     }
 
     private void handleTriggerBind() {
-        if (peer instanceof Main main) main.requestPull("Pressed bind");
+        if (!Utils.canUpdate() || !(peer instanceof Main main)) return;
+        Screen screen = mc.gui.screen();
+        if (screen != null) {
+            if (!triggerBindWhenInScreen.get()) return;
+            if (!triggerBindWhenTyping.get() && screen.isInputCaptured()) return;
+        }
+        main.requestPull("Pressed bind");
     }
 
     enum Role {
@@ -252,7 +274,7 @@ public class AutoPearlStasis extends Module {
         Puller
     }
 
-    enum InfoType {
+    protected enum InfoType {
         info,
         error
     }
