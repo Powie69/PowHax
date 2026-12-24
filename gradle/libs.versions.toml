@@ -1,5 +1,5 @@
 [versions]
-mod-version = "1.7.8"
+mod-version = "1.7.9"
 
 # Fabric (https://fabricmc.net/develop)
 jdk = "25"
