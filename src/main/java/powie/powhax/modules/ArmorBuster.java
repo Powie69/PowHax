@@ -132,9 +132,9 @@ public class ArmorBuster extends Module {
 
         AABB hitbox = entity.getBoundingBox();
         if (!PlayerUtils.isWithin(
-            Mth.clamp(mc.player.getX(), hitbox.minX, hitbox.maxX),
-            Mth.clamp(mc.player.getY(), hitbox.minY, hitbox.maxY),
-            Mth.clamp(mc.player.getZ(), hitbox.minZ, hitbox.maxZ),
+            Math.clamp(mc.player.getX(), hitbox.minX, hitbox.maxX),
+            Math.clamp(mc.player.getY(), hitbox.minY, hitbox.maxY),
+            Math.clamp(mc.player.getZ(), hitbox.minZ, hitbox.maxZ),
             range.get()
         )) return false;
         if (entity.getType() != EntityTypes.PLAYER) return false;

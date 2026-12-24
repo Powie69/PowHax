@@ -2,7 +2,7 @@ package powie.powhax.commands;
 
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import meteordevelopment.meteorclient.commands.Command;
-import net.minecraft.client.multiplayer.ClientSuggestionProvider;
+import net.minecraft.commands.suggestions.SuggestionContext;
 
 public class ClearChat extends Command {
     public ClearChat() {
@@ -10,7 +10,7 @@ public class ClearChat extends Command {
     }
 
     @Override
-    public void build(LiteralArgumentBuilder<ClientSuggestionProvider> builder) {
+    public void build(LiteralArgumentBuilder<SuggestionContext> builder) {
         builder.executes(_ -> {
             mc.gui.hud.getChat().clearMessages(false);
             return SINGLE_SUCCESS;
